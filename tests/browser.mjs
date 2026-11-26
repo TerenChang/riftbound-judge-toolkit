@@ -441,12 +441,37 @@ try {
     await phone.reload();
   }
   await phone.locator("#new").tap();
-  for (const [key, value] of Object.entries({ event: "手機測試", round: "1", table: "4", a: "甲", b: "乙" })) {
+  const eventName = "符文戰場鑄魂淬鍊Regional Qualifier";
+  assert.equal(await phone.locator('dialog [name="event"]').inputValue(), eventName);
+  for (const [key, value] of Object.entries({ round: "01", table: "4", a: "甲", b: "乙" })) {
     await phone.locator('dialog [name="' + key + '"]').fill(value);
   }
+  for (const [key, invalid, valid] of [["round", "1e2", "01"], ["table", "4.5", "4"]]) {
+    const field = phone.locator('dialog [name="' + key + '"]');
+    assert.equal(await field.getAttribute("inputmode"), "numeric");
+    await field.fill(invalid);
+    await phone.locator('dialog [type="submit"]').tap();
+    assert.equal(await phone.locator("dialog").isVisible(), true);
+    assert.equal(await field.evaluate(input => input.validity.patternMismatch), true);
+    await field.fill(valid);
+  }
   await phone.locator('dialog [type="submit"]').tap();
+  assert.equal(await phone.locator("#workspace h1").textContent(), eventName);
+  assert.match(await phone.locator(".context").textContent(), /ROUND 01.*TABLE 4/);
   for (const side of ["A", "B"]) await phone.locator('[name="mulligan-' + side + '"]').selectOption("0");
+  await phone.evaluate(() => {
+    document.addEventListener("focusin", event => {
+      if (event.target.matches('dialog select[name="active"]')) document.body.dataset.activeSelectFocused = "true";
+    });
+  });
   await phone.locator('[data-action="start-turn"]').tap();
+  assert.equal(await phone.evaluate(() => document.activeElement.id), "dialog-title");
+  assert.equal(await phone.locator("body").getAttribute("data-active-select-focused"), null);
+  const activePlayer = phone.locator('dialog [name="active"]');
+  assert.equal(await activePlayer.inputValue(), "A");
+  await activePlayer.selectOption("B");
+  assert.equal(await activePlayer.inputValue(), "B");
+  await activePlayer.selectOption("A");
   for (const check of ["draw", "rune"]) await phone.locator('#dialog [name="' + check + '"][value="3"]').tap();
   await phone.locator("#dialog [type=submit]").tap();
   await phone.locator('[data-side="A"][data-key="hand"][data-step="1"]').tap();

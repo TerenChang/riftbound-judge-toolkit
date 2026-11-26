@@ -101,7 +101,7 @@ function download(name, contents, type) {
 
 function modal(title, body, submit, submitLabel = "儲存", required = false) {
   dialog.toggleAttribute("data-required", required);
-  dialog.innerHTML = `<form><h2 id="dialog-title">${title}</h2><div class="form-body">${body}</div>
+  dialog.innerHTML = `<form><h2 id="dialog-title"${required ? ' tabindex="-1" autofocus' : ""}>${title}</h2><div class="form-body">${body}</div>
     <div class="dialog-actions">${required ? "" : '<button type="button" data-cancel>取消</button>'}
     <button type="submit" class="primary">${submitLabel}</button></div></form>`;
   const cancel = dialog.querySelector("[data-cancel]");
@@ -110,8 +110,10 @@ function modal(title, body, submit, submitLabel = "儲存", required = false) {
     event.preventDefault();
     if (submit(Object.fromEntries(new FormData(event.currentTarget))) !== false) dialog.close();
   };
-  if (!dialog.open) dialog.showModal();
-  else dialog.querySelector("input, select, textarea, button")?.focus();
+  const wasOpen = dialog.open;
+  if (!wasOpen) dialog.showModal();
+  if (required) dialog.querySelector("#dialog-title").focus({ preventScroll: true });
+  else if (wasOpen) dialog.querySelector("input, select, textarea, button")?.focus();
 }
 
 dialog.addEventListener("cancel", event => {
@@ -127,12 +129,13 @@ const area = (label, name, value = "", attrs = "") =>
 const countOptions = [0, 1, 2].map(value => [value, value]);
 const mulliganOptions = [["", "選擇張數"], ...mulliganCounts.map(value => [value, value + " 張"])];
 const openingReady = g => sides.every(side => mulliganCounts.includes(g.opening.mulligans[side]));
+const digitsOnly = 'required inputmode="numeric" pattern="[0-9]+" maxlength="40" title="請輸入 0 到 9 的數字"';
 
 $("#new").onclick = () => modal("建立 Match", `
   <div class="form-grid">
-    <div class="wide">${input("賽事名稱", "event", 'required maxlength="160"')}</div>
-    ${input("賽事輪次 Round", "round", 'required maxlength="40"')}
-    ${input("桌號 Table Number", "table", 'required maxlength="40"')}
+    <div class="wide">${input("賽事名稱", "event", 'required maxlength="160" value="符文戰場鑄魂淬鍊Regional Qualifier"')}</div>
+    ${input("賽事輪次 Round", "round", digitsOnly)}
+    ${input("桌號 Table Number", "table", digitsOnly)}
     ${input("裁判名稱（選填）", "judge", 'maxlength="100"')}
     ${select("目前盤次", "game", [1, 2, 3].map(n => [n, "Game " + n]), 1)}
     ${input("Player A", "a", 'required maxlength="100"')}
