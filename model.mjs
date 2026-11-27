@@ -7,7 +7,7 @@ export const flowChecks = {
   draw: { label: "抽牌 Draw Check", metric: "hand", amount: 1 }
 };
 export const battlefieldNames = { upper: "上戰場", lower: "下戰場" };
-export const battlefieldControls = { open: "開放", A: "A 玩家", B: "B 玩家" };
+export const battlefieldControls = { A: "A 玩家", open: "開放", B: "B 玩家" };
 export const battlefieldPoints = { hold: "據守", conquer: "征服", "conquer-draw": "征服改抽牌" };
 export const victoryScore = 8;
 export const mulliganCounts = [0, 1, 2];
@@ -349,7 +349,7 @@ export function validBackup(value) {
     if (!match?.fields || !string(match.id) || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(match.id) || !date(match.created) ||
       !optional(match.closed, date)) return false;
     const f = match.fields;
-    if (!["event", "round", "table", "a", "b"].every(key => string(f[key]) && f[key].trim()) ||
+    if (!["event", "round", "a", "b"].every(key => string(f[key]) && f[key].trim()) ||
       !string(f.judge) || !["legendA", "legendB"].every(key => f[key] === undefined || string(f[key])) ||
       !["1", "2", "3"].includes(f.game) || !side(f.starter) ||
       !["0", "1", "2"].includes(f.winsA) || !["0", "1", "2"].includes(f.winsB) ||
@@ -370,11 +370,11 @@ export function validBackup(value) {
 
 export function csv(match) {
   const f = match.fields;
-  const prefix = [match.id, f.event, f.round, f.table, f.judge, f.a, f.b];
+  const prefix = [match.id, f.event, f.round, f.judge, f.a, f.b];
   const countText = metric => metric.value === null ? "未知" :
     metric.confirmed ? metric.value : metric.value + "（未重新確認）";
   const rows = [[
-    "類型", "Match ID", "賽事", "Round", "桌號", "裁判", "Player A", "Player B",
+    "類型", "Match ID", "賽事", "Round", "裁判", "Player A", "Player B",
     "Game", "Turn", "Active Player", "時間", "Draw Check", "Rune Check",
     ...sides.flatMap(side => Object.keys(metrics).map(key => side + " " + metrics[key])),
     "備註", "結果", "涉及玩家", "事件", "處理", "延長（分鐘）", "Appeal", "Player A 調度", "Player B 調度",

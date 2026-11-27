@@ -24,7 +24,9 @@ try {
   recovery = true;
   storageWarning("無法讀取既有資料。已暫停覆寫，請從 JSON 備份恢復或先匯出目前工作。");
 }
+if (forgetTables(state)) save();
 
+let currentTable = "";
 let historyOpen = false;
 let filter = "all";
 let lastTransition = -Infinity;
@@ -51,6 +53,12 @@ const appeals = [["no", "否"], ["yes", "是"], ["pending", "待確認"]];
 function storageWarning(message) {
   $("#storage").hidden = !message;
   $("#storage").textContent = message;
+}
+
+function forgetTables(backup) {
+  const matchesWithTables = backup.matches.filter(record => Object.hasOwn(record.fields, "table"));
+  for (const record of matchesWithTables) delete record.fields.table;
+  return matchesWithTables.length > 0;
 }
 
 function save(replace = false) {
@@ -137,7 +145,7 @@ $("#new").onclick = () => modal("建立 Match", `
   <div class="form-grid">
     <div class="wide">${input("賽事名稱", "event", 'required maxlength="160" value="符文戰場鑄魂淬鍊Regional Qualifier"')}</div>
     ${input("賽事輪次 Round", "round", digitsOnly)}
-    ${input("桌號 Table Number", "table", digitsOnly)}
+    ${input("桌號（僅當前畫面）", "table", digitsOnly + ' autocomplete="off"')}
     ${input("裁判名稱（選填）", "judge", 'maxlength="100"')}
     ${select("目前盤次", "game", [1, 2, 3].map(n => [n, "Game " + n]), 1)}
     ${input("Player A", "a", 'required maxlength="100"')}
@@ -156,12 +164,14 @@ $("#new").onclick = () => modal("建立 Match", `
     error.textContent = "雙方勝場總和必須小於目前盤次。";
     return false;
   }
-  const record = createMatch(fields);
+  const { table, ...matchFields } = fields;
+  const record = createMatch(matchFields);
   state.matches.push(record);
-  choose(record.id, "已建立對局");
+  choose(record.id, "已建立對局", table);
 }, "建立 Match");
 
-function choose(id, message) {
+function choose(id, message, table = "") {
+  currentTable = table;
   state.selected = id;
   historyOpen = false;
   filter = "all";
@@ -189,7 +199,9 @@ $("#file").onchange = async event => {
     return;
   }
   modal("還原 JSON 備份", `<p>備份包含 ${incoming.matches.length} 場對局。還原將取代目前瀏覽器中的所有對局與主題設定。</p>`, () => {
+    forgetTables(incoming);
     state = incoming;
+    currentTable = "";
     recovery = false;
     historyOpen = false;
     filter = "all";
@@ -349,7 +361,7 @@ function render() {
     battlefieldDrafts.clear();
   }
   $("#matches").innerHTML = options([["", "選擇對局"], ...state.matches.slice().reverse().map(item =>
-    [item.id, `R${item.fields.round} · 桌 ${item.fields.table} · ${item.fields.a} vs ${item.fields.b}${item.closed ? "（已結束）" : ""}`]
+    [item.id, `R${item.fields.round} · ${item.fields.a} vs ${item.fields.b}${item.closed ? "（已結束）" : ""}`]
   )], state.selected ?? "");
   if (!record) {
     workspace.innerHTML = `<section class="empty"><span class="empty-icon" aria-hidden="true">◇</span>
@@ -363,7 +375,7 @@ function render() {
   const locked = running && !value.flowConfirmed;
   workspace.innerHTML = `
     <section class="match-heading">
-      <div><p class="context">ROUND ${esc(record.fields.round)} <span>／</span> TABLE ${esc(record.fields.table)}</p>
+      <div><p class="context">ROUND ${esc(record.fields.round)}${currentTable ? ` <span>／</span> TABLE ${esc(currentTable)}` : ""}</p>
       <h1>${esc(record.fields.event)}</h1>${record.fields.judge ? `<p class="muted">裁判 ${esc(record.fields.judge)}</p>` : ""}</div>
       <div class="match-score"><small>BO3 · 盤數勝場</small><strong><span>A</span> ${wins(record, "A")} <span>–</span> ${wins(record, "B")} <span>B</span></strong></div>
     </section>
@@ -700,12 +712,14 @@ workspace.addEventListener("click", event => {
     finishGame(g, fields);
     update("已儲存 Game 結果");
   }, "確認結束 Game");
-  if (action === "next-game") modal(`建立 Game ${g.number + 1}`,
-    select("起始玩家", "starter", playerOptions(record), g.result.outcome === "draw" ? g.starter : "A"), fields => {
+  if (action === "next-game") {
+    const defaultStarter = { A: "B", B: "A", draw: g.starter }[g.result.outcome] ?? "A";
+    modal(`建立 Game ${g.number + 1}`, select("起始玩家", "starter", playerOptions(record), defaultStarter), fields => {
       checkpoint(record, "建立下一盤");
       record.games.push(game(g.number + 1, fields.starter));
       update("已建立下一盤，請確認調度");
     }, "前往開局");
+  }
   if (action === "end-match") modal("結束 Match", `<p>結束後仍可從對局選單開啟歷史資料。${g.result ? "" : openingPending(g) ? "目前 Game 結果將一併儲存。" : "目前 Game 與回合將一併儲存。"}</p>
     ${g.result ? "" : resultFields(victoryLeader(g.current))}`, fields => {
     checkpoint(record, "結束 Match");
