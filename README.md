@@ -46,7 +46,7 @@ PLAYWRIGHT_MODULE=/tmp/riftbound-test/node_modules/playwright CHROMIUM_PATH=/usr
 1. 將專案檔案提交到 GitHub 的 `main` 分支，並確認 `index.html` 和 `.nojekyll` 位於根目錄。
 2. 在 GitHub 儲存庫開啟 **Settings → Pages**。在 **Build and deployment** 選擇 **Deploy from a branch**，再選擇 `main` 及 `/(root)`，點選 **Save**。
 3. 部署完成後，使用 Pages 設定頁顯示的網站網址。第一次開啟時，可用測試 Match 驗證儲存及下載。
-4. 更新網頁檔案時，一併增加 `sw.js` 的快取版本。裝置關閉舊版分頁後重新開啟即可取得新版。
+4. 更新網頁檔案時，一併增加 `sw.js` 的快取版本。使用者可在連網後點選「更新工具」，或直接開啟 `update.html` 取得新版。更新離線快取會保留已儲存的對局。
 
 ## 儲存、備份與恢復
 

@@ -770,5 +770,15 @@ render();
 
 if (window.isSecureContext && location.protocol !== "file:" &&
   "serviceWorker" in navigator && $('link[rel="manifest"]')) {
-  navigator.serviceWorker.register("./sw.js").catch(error => console.warn("離線快取啟動失敗", error));
+  const updateButton = $("#app-update");
+  updateButton.onclick = () => location.assign("./update.html");
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(registration => {
+    function showWaitingUpdate() {
+      updateButton.hidden = !navigator.serviceWorker.controller || !registration.waiting;
+    }
+    showWaitingUpdate();
+    registration.addEventListener("updatefound", () => {
+      registration.installing?.addEventListener("statechange", showWaitingUpdate);
+    });
+  }).catch(error => console.warn("離線快取啟動失敗", error));
 }

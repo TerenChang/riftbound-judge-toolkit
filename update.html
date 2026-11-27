@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>更新 Riftbound Judge Toolkit</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main>
+    <section class="empty">
+      <h1>更新裁判工具</h1>
+      <p id="status" role="status">正在下載並啟用新版…</p>
+      <button id="retry" class="primary" type="button" hidden>重試更新</button>
+      <a href="./">返回裁判工具</a>
+    </section>
+  </main>
+  <script type="module">
+    const status = document.querySelector("#status");
+    const retry = document.querySelector("#retry");
+
+    function waitForWorker(worker, states) {
+      return new Promise((resolve, reject) => {
+        const finish = error => {
+          clearTimeout(timeout);
+          worker.removeEventListener("statechange", check);
+          if (error) reject(error);
+          else resolve();
+        };
+        const check = () => {
+          if (states.includes(worker.state)) finish();
+          else if (worker.state === "redundant") finish(new Error("更新已被替換"));
+        };
+        const timeout = setTimeout(() => finish(new Error("等待更新逾時")), 20000);
+        worker.addEventListener("statechange", check);
+        check();
+      });
+    }
+
+    function checkUpdate(worker) {
+      return new Promise((resolve, reject) => {
+        const channel = new MessageChannel();
+        const timeout = setTimeout(() => {
+          channel.port1.close();
+          reject(new Error("尚未收到新版"));
+        }, 2000);
+        channel.port1.onmessage = event => {
+          clearTimeout(timeout);
+          channel.port1.close();
+          if (event.data === "update-ready") resolve();
+          else reject(new Error("尚未收到新版"));
+        };
+        worker.postMessage("check-update", [channel.port2]);
+      });
+    }
+
+    async function updateApp() {
+      retry.hidden = true;
+      status.textContent = "正在下載並啟用新版…";
+      try {
+        const registration = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+        await registration.update();
+        const worker = registration.installing ?? registration.waiting ?? registration.active;
+        if (!worker) throw new Error("找不到更新");
+        await waitForWorker(worker, ["installed", "activating", "activated"]);
+        await checkUpdate(worker);
+        if (worker.state === "installed") worker.postMessage("activate-update");
+        await waitForWorker(worker, ["activated"]);
+        location.replace("./");
+      } catch {
+        status.textContent = "目前無法取得新版。請確認已連網，再重試更新。";
+        retry.hidden = false;
+      }
+    }
+
+    retry.onclick = updateApp;
+    updateApp();
+  </script>
+</body>
+</html>
