@@ -45,6 +45,8 @@ button:hover { border-color: var(--muted); }
 button:disabled { opacity: .48; cursor: default; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.danger-action { color: var(--danger); border-color: var(--danger); }
+.primary.danger-action { background: var(--danger); color: var(--accent-ink); }
 input, select, textarea { width: 100%; padding: .45rem .65rem; }
 textarea { resize: vertical; }
 label { display: grid; gap: .35rem; font-size: .875rem; color: var(--muted); min-width: 0; }
@@ -210,6 +212,7 @@ dialog::backdrop { background: #000a; }
 fieldset { margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; }
 label.checkbox { display: flex; align-items: center; gap: .45rem; }
 .checkbox input { min-height: 32px; width: 18px; margin: 0; }
+label.clear-acknowledgement { min-height: 44px; }
 @media (max-width: 790px) {
   .player-grid { grid-template-columns: minmax(0, 1fr); }
 }

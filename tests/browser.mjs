@@ -73,6 +73,7 @@ async function assertFits(width, height) {
 
 try {
   await page.goto(process.env.APP_URL || "http://127.0.0.1:8000");
+  assert.ok(await page.locator("#clear-records").isDisabled());
   await create('=表格測試,"選手甲"<img src=x>', "B");
   const firstId = (await current()).id;
   assert.match(await page.locator(".context").textContent(), /TABLE 12/);
@@ -466,15 +467,47 @@ try {
   const legacyCsv = await download(action("csv"));
   assert.ok(legacyCsv.includes('"B 玩家","征服","未計分","A 玩家","征服","未計分"'));
 
+  const beforeClear = await data();
+  await page.locator("#clear-records").click();
+  assert.equal(await page.locator("#dialog-title").textContent(), "清除所有紀錄？");
+  await page.locator("dialog [data-cancel]").click();
+  assert.deepEqual(await data(), beforeClear);
+
+  await page.locator("#clear-records").click();
+  await submit();
+  assert.equal(await page.locator("#dialog-title").textContent(), "最後確認清除");
+  assert.ok(await page.locator("dialog [type=submit]").isDisabled());
+  await page.locator("dialog [data-cancel]").click();
+  assert.deepEqual(await data(), beforeClear);
+
+  await page.locator("#clear-records").click();
+  await submit();
   const otherTab = await page.context().newPage();
   await otherTab.goto(page.url());
   await otherTab.locator("#theme").click();
   await page.waitForFunction(() => document.querySelector("#storage").textContent.includes("另一個分頁"));
-  const storedTheme = (await data()).theme;
+  const afterOtherTab = await data();
+  await name("acknowledged").check();
+  await submit();
+  assert.match(await page.locator("dialog .form-error").textContent(), /先重新整理/);
+  assert.deepEqual(await data(), afterOtherTab);
+  await page.locator("dialog [data-cancel]").click();
   await page.locator("#theme").click();
   await page.locator("#theme").click();
-  assert.equal((await data()).theme, storedTheme);
+  assert.equal((await data()).theme, afterOtherTab.theme);
   await otherTab.close();
+
+  await importFile(backup);
+  await submit();
+  const beforeClearAll = await data();
+  assert.equal(beforeClearAll.matches.length, 2);
+  await page.locator("#clear-records").click();
+  await submit();
+  await name("acknowledged").check();
+  await submit();
+  await page.reload();
+  assert.deepEqual(await data(), { version: 1, theme: beforeClearAll.theme, selected: null, matches: [] });
+  assert.ok(await page.locator(".empty").isVisible());
 
   const blocked = await browser.newPage();
   await blocked.addInitScript(() => {
@@ -557,10 +590,35 @@ try {
   assert.equal(await phone.locator("#B-score").inputValue(), "1");
   assert.equal(await phoneUpper.locator('input[value="B"]').isChecked(), true);
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await phone.locator("#theme").tap();
+  await phone.evaluate(() => localStorage.setItem("unrelated-storage", "keep"));
+  await phone.locator('[data-action="advance"]').tap();
+  await phone.locator("[data-gate-clear]").tap();
+  await phone.locator("dialog [type=submit]").tap();
+  await phone.locator("dialog [data-cancel]").tap();
+  await phone.locator("dialog[data-required]").waitFor();
+  const beforePhoneClear = await phone.evaluate(() => localStorage.getItem("riftbound-judge-toolkit.v1"));
+  await phone.locator("[data-gate-clear]").tap();
+  await phone.locator("dialog [type=submit]").tap();
+  await phone.locator('dialog [name="acknowledged"]').tap();
+  await phone.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    window.restoreStorageWrite = () => { Storage.prototype.setItem = write; };
+    Storage.prototype.setItem = () => { throw new DOMException("Storage blocked", "QuotaExceededError"); };
+  });
+  await phone.locator("dialog [type=submit]").tap();
+  assert.match(await phone.locator("dialog .form-error").textContent(), /清除失敗，現有紀錄已保留/);
+  assert.equal(await phone.evaluate(() => localStorage.getItem("riftbound-judge-toolkit.v1")), beforePhoneClear);
+  await phone.evaluate(() => window.restoreStorageWrite());
+  await phone.locator("dialog [type=submit]").tap();
+  await phone.reload();
+  assert.ok(await phone.locator(".empty").isVisible());
+  assert.equal(await phone.locator("html").getAttribute("data-theme"), "light");
+  assert.equal(await phone.evaluate(() => localStorage.getItem("unrelated-storage")), "keep");
   await mobile.close();
 
   assert.deepEqual(errors, []);
-  console.log("PASS Chromium: battlefield selection and confirmation, table retention, form autocomplete settings, extra turns, per-player scoring, final point, legacy backup, mobile touch" +
+  console.log("PASS Chromium: clear-all confirmation and persistence, battlefield confirmation, extra turns, scoring, backup, mobile touch" +
     (installable ? ", PWA manifest and offline reload" : ""));
 } finally {
   await browser.close();

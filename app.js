@@ -52,19 +52,21 @@ function storageWarning(message) {
   $("#storage").textContent = message;
 }
 
-function save(replace = false) {
-  if (recovery && !replace) return;
+function save(data = state, replace = false) {
+  if (recovery && !replace) return false;
   try {
     if (!replace && localStorage.getItem(key) !== stored) {
       warnOtherTab();
-      return;
+      return false;
     }
-    const serialized = JSON.stringify(state);
+    const serialized = JSON.stringify(data);
     localStorage.setItem(key, serialized);
     stored = serialized;
     storageWarning("");
+    return true;
   } catch {
     storageWarning("自動儲存失敗。資料仍在目前頁面，請立即匯出 JSON 備份，避免關閉或重新整理。");
+    return false;
   }
 }
 
@@ -122,6 +124,42 @@ dialog.addEventListener("cancel", event => {
 });
 dialog.addEventListener("close", showFlowGate);
 
+function confirmClearRecords() {
+  if (!state.matches.length) return;
+  modal("清除所有紀錄？", `
+    <p>將清除目前瀏覽器中的 ${state.matches.length} 場對局，包含草稿、分數、歷史和 Judge Call。</p>
+    <p class="muted">如需保留紀錄，請先取消並下載 JSON 備份。</p>`, () => {
+    modal("最後確認清除", `
+      <p>這會永久清除目前瀏覽器的所有對局紀錄。</p>
+      <label class="checkbox clear-acknowledgement">
+        <input type="checkbox" name="acknowledged" value="yes" required>
+        我確認要清除所有紀錄
+      </label>
+      <p class="form-error" role="alert"></p>`, fields => {
+      if (fields.acknowledged !== "yes") return false;
+      const cleared = { ...empty(), theme: state.theme };
+      if (!save(cleared)) {
+        dialog.querySelector(".form-error").textContent = recovery
+          ? "請先重新整理，查看目前的對局紀錄後再清除。"
+          : "清除失敗，現有紀錄已保留。";
+        return false;
+      }
+      state = cleared;
+      historyOpen = false;
+      filter = "all";
+      render();
+      announce("已清除所有紀錄");
+    }, "確認清除");
+    const checkbox = dialog.querySelector('[name="acknowledged"]');
+    const submit = dialog.querySelector('[type="submit"]');
+    submit.classList.add("danger-action");
+    submit.disabled = true;
+    checkbox.onchange = () => { submit.disabled = !checkbox.checked; };
+    dialog.querySelector("[data-cancel]").focus();
+    return false;
+  }, "繼續確認");
+}
+
 const input = (label, name, attrs = "") => `<label>${label}<input name="${name}" ${attrs}></label>`;
 const select = (label, name, pairs, value) =>
   `<label>${label}<select name="${name}">${options(pairs, value)}</select></label>`;
@@ -176,6 +214,7 @@ $("#theme").onclick = () => {
 };
 $("#backup").onclick = () => download("riftbound-backup.json", JSON.stringify(state, null, 2), "application/json");
 $("#restore").onclick = () => $("#file").click();
+$("#clear-records").onclick = confirmClearRecords;
 $("#file").onchange = async event => {
   const file = event.target.files[0];
   event.target.value = "";
@@ -193,7 +232,7 @@ $("#file").onchange = async event => {
     recovery = false;
     historyOpen = false;
     filter = "all";
-    save(true);
+    save(state, true);
     render();
     announce("已讀取備份");
   }, "確認取代");
@@ -268,7 +307,8 @@ function showFlowGate() {
         <span>${label}</span></label>`).join("")}</fieldset>`).join("")}</div>
     <div class="actions">${canSkipTurn(g) ? '<button type="button" data-gate-skip>跳過回合（插入額外回合）</button>' : ""}
       <button type="button" data-gate-call>＋ Judge Call</button>
-      ${record.undo ? '<button type="button" data-gate-undo>復原上一項操作</button>' : ""}</div>`, fields => {
+      ${record.undo ? '<button type="button" data-gate-undo>復原上一項操作</button>' : ""}
+      <button class="danger-action" type="button" data-gate-clear>清除所有紀錄</button></div>`, fields => {
     if (!confirmTurn(record, fields.active, { draw: Number(fields.draw), rune: Number(fields.rune) })) return false;
     update("已確認本回合流程");
   }, "確認並進入回合", true);
@@ -283,6 +323,7 @@ function showFlowGate() {
   };
   syncSubmit();
   form.querySelector("[data-gate-call]").onclick = () => logCall(record, g);
+  form.querySelector("[data-gate-clear]").onclick = confirmClearRecords;
   const undoButton = form.querySelector("[data-gate-undo]");
   if (undoButton) undoButton.onclick = () => confirmUndo(record);
   const skipButton = form.querySelector("[data-gate-skip]");
@@ -341,6 +382,7 @@ function refreshVictory(record, value) {
 
 function render() {
   theme();
+  $("#clear-records").disabled = !state.matches.length;
   const record = match();
   const g = record?.games.at(-1);
   const value = g?.current;
