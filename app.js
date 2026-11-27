@@ -24,9 +24,6 @@ try {
   recovery = true;
   storageWarning("無法讀取既有資料。已暫停覆寫，請從 JSON 備份恢復或先匯出目前工作。");
 }
-if (forgetTables(state)) save();
-
-let currentTable = "";
 let historyOpen = false;
 let filter = "all";
 let lastTransition = -Infinity;
@@ -53,12 +50,6 @@ const appeals = [["no", "否"], ["yes", "是"], ["pending", "待確認"]];
 function storageWarning(message) {
   $("#storage").hidden = !message;
   $("#storage").textContent = message;
-}
-
-function forgetTables(backup) {
-  const matchesWithTables = backup.matches.filter(record => Object.hasOwn(record.fields, "table"));
-  for (const record of matchesWithTables) delete record.fields.table;
-  return matchesWithTables.length > 0;
 }
 
 function save(replace = false) {
@@ -111,7 +102,7 @@ function download(name, contents, type) {
 
 function modal(title, body, submit, submitLabel = "儲存", required = false) {
   dialog.toggleAttribute("data-required", required);
-  dialog.innerHTML = `<form><h2 id="dialog-title"${required ? ' tabindex="-1" autofocus' : ""}>${title}</h2><div class="form-body">${body}</div>
+  dialog.innerHTML = `<form autocomplete="off"><h2 id="dialog-title"${required ? ' tabindex="-1" autofocus' : ""}>${title}</h2><div class="form-body">${body}</div>
     <div class="dialog-actions">${required ? "" : '<button type="button" data-cancel>取消</button>'}
     <button type="submit" class="primary">${submitLabel}</button></div></form>`;
   const cancel = dialog.querySelector("[data-cancel]");
@@ -139,13 +130,13 @@ const area = (label, name, value = "", attrs = "") =>
 const countOptions = [0, 1, 2].map(value => [value, value]);
 const mulliganOptions = [["", "選擇張數"], ...mulliganCounts.map(value => [value, value + " 張"])];
 const openingReady = g => sides.every(side => mulliganCounts.includes(g.opening.mulligans[side]));
-const digitsOnly = 'required inputmode="numeric" pattern="[0-9]+" maxlength="40" title="請輸入 0 到 9 的數字"';
+const digitsOnly = 'required inputmode="numeric" pattern="[0-9]+" maxlength="40" autocomplete="off" title="請輸入 0 到 9 的數字"';
 
 $("#new").onclick = () => modal("建立 Match", `
   <div class="form-grid">
     <div class="wide">${input("賽事名稱", "event", 'required maxlength="160" value="符文戰場鑄魂淬鍊Regional Qualifier"')}</div>
-    ${input("賽事輪次 Round", "round", digitsOnly)}
-    ${input("桌號（僅當前畫面）", "table", digitsOnly + ' autocomplete="off"')}
+    ${input("賽事輪次 Round", "match-round", digitsOnly)}
+    ${input("桌號 Table Number", "match-table", digitsOnly)}
     ${input("裁判名稱（選填）", "judge", 'maxlength="100"')}
     ${select("目前盤次", "game", [1, 2, 3].map(n => [n, "Game " + n]), 1)}
     ${input("Player A", "a", 'required maxlength="100"')}
@@ -153,7 +144,8 @@ $("#new").onclick = () => modal("建立 Match", `
     ${select("Player A 盤數勝場", "winsA", countOptions, 0)}
     ${select("Player B 盤數勝場", "winsB", countOptions, 0)}
     ${select("起始玩家", "starter", judgePlayers.slice(0, 2), "A")}
-  </div><p class="form-error" role="alert"></p>`, fields => {
+  </div><p class="form-error" role="alert"></p>`, ({ "match-round": round, "match-table": table, ...values }) => {
+  const fields = { ...values, round, table };
   Object.keys(fields).forEach(key => { fields[key] = fields[key].trim(); });
   const error = dialog.querySelector(".form-error");
   if (["event", "round", "table", "a", "b"].some(key => !fields[key])) {
@@ -164,14 +156,12 @@ $("#new").onclick = () => modal("建立 Match", `
     error.textContent = "雙方勝場總和必須小於目前盤次。";
     return false;
   }
-  const { table, ...matchFields } = fields;
-  const record = createMatch(matchFields);
+  const record = createMatch(fields);
   state.matches.push(record);
-  choose(record.id, "已建立對局", table);
+  choose(record.id, "已建立對局");
 }, "建立 Match");
 
-function choose(id, message, table = "") {
-  currentTable = table;
+function choose(id, message) {
   state.selected = id;
   historyOpen = false;
   filter = "all";
@@ -199,9 +189,7 @@ $("#file").onchange = async event => {
     return;
   }
   modal("還原 JSON 備份", `<p>備份包含 ${incoming.matches.length} 場對局。還原將取代目前瀏覽器中的所有對局與主題設定。</p>`, () => {
-    forgetTables(incoming);
     state = incoming;
-    currentTable = "";
     recovery = false;
     historyOpen = false;
     filter = "all";
@@ -361,7 +349,7 @@ function render() {
     battlefieldDrafts.clear();
   }
   $("#matches").innerHTML = options([["", "選擇對局"], ...state.matches.slice().reverse().map(item =>
-    [item.id, `R${item.fields.round} · ${item.fields.a} vs ${item.fields.b}${item.closed ? "（已結束）" : ""}`]
+    [item.id, `R${item.fields.round}${item.fields.table ? " · 桌 " + item.fields.table : ""} · ${item.fields.a} vs ${item.fields.b}${item.closed ? "（已結束）" : ""}`]
   )], state.selected ?? "");
   if (!record) {
     workspace.innerHTML = `<section class="empty"><span class="empty-icon" aria-hidden="true">◇</span>
@@ -375,7 +363,7 @@ function render() {
   const locked = running && !value.flowConfirmed;
   workspace.innerHTML = `
     <section class="match-heading">
-      <div><p class="context">ROUND ${esc(record.fields.round)}${currentTable ? ` <span>／</span> TABLE ${esc(currentTable)}` : ""}</p>
+      <div><p class="context">ROUND ${esc(record.fields.round)}${record.fields.table ? ` <span>／</span> TABLE ${esc(record.fields.table)}` : ""}</p>
       <h1>${esc(record.fields.event)}</h1>${record.fields.judge ? `<p class="muted">裁判 ${esc(record.fields.judge)}</p>` : ""}</div>
       <div class="match-score"><small>BO3 · 盤數勝場</small><strong><span>A</span> ${wins(record, "A")} <span>–</span> ${wins(record, "B")} <span>B</span></strong></div>
     </section>

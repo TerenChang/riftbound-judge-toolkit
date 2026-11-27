@@ -38,8 +38,13 @@ const current = async () => {
 const turn = async () => (await current()).games.at(-1).current;
 async function create(player, starter) {
   await page.locator("#new").click();
+  assert.equal(await page.locator("dialog form").getAttribute("autocomplete"), "off");
+  for (const key of ["match-round", "match-table"]) {
+    assert.equal(await name(key).inputValue(), "");
+    assert.equal(await name(key).getAttribute("autocomplete"), "off");
+  }
   for (const [key, value] of Object.entries({
-    event: "台灣區域資格賽", round: "5", table: "12", a: player, b: "選手乙"
+    event: "台灣區域資格賽", "match-round": "5", "match-table": "12", a: player, b: "選手乙"
   })) await name(key).fill(value);
   await name("starter").selectOption(starter);
   await submit();
@@ -68,11 +73,11 @@ try {
   await create('=表格測試,"選手甲"<img src=x>', "B");
   const firstId = (await current()).id;
   assert.match(await page.locator(".context").textContent(), /TABLE 12/);
-  assert.equal(Object.hasOwn((await current()).fields, "table"), false);
+  assert.equal((await current()).fields.table, "12");
   const openingBackup = JSON.parse(await download(page.locator("#backup")));
-  assert.equal(Object.hasOwn(openingBackup.matches[0].fields, "table"), false);
+  assert.equal(openingBackup.matches[0].fields.table, "12");
   const openingCsv = await download(action("csv"));
-  assert.doesNotMatch(openingCsv.split("\r\n")[0], /桌號/);
+  assert.match(openingCsv.split("\r\n")[0], /桌號/);
   assert.equal((await turn()).active, "B");
   assert.equal((await turn()).players.A.hand.value, 4);
   assert.equal((await turn()).players.B.hand.value, 4);
@@ -91,7 +96,7 @@ try {
   await page.evaluate(() => {
     const key = "riftbound-judge-toolkit.v1";
     const stored = JSON.parse(localStorage.getItem(key));
-    stored.matches[0].fields.table = "12";
+    stored.matches[0].fields.table = "14";
     const { players } = stored.matches[0].games[0].current;
     players.A.rune.value = 3;
     players.B.rune.value = 2;
@@ -99,8 +104,8 @@ try {
   });
   await page.reload();
   assert.equal(await mulligan("B").inputValue(), "2");
-  assert.doesNotMatch(await page.locator(".context").textContent(), /TABLE/);
-  assert.equal(Object.hasOwn((await current()).fields, "table"), false);
+  assert.match(await page.locator(".context").textContent(), /TABLE 14/);
+  assert.equal((await current()).fields.table, "14");
   assert.ok(await action("start-turn").isDisabled());
   await mulligan("A").selectOption("0");
   await action("start-turn").click();
@@ -354,7 +359,7 @@ try {
   assert.equal((await current()).games.at(-1).starter, "A");
   assert.match(await page.locator(".context").textContent(), /TABLE 12/);
   await page.locator("#matches").selectOption(firstId);
-  assert.doesNotMatch(await page.locator(".context").textContent(), /TABLE/);
+  assert.match(await page.locator(".context").textContent(), /TABLE 14/);
   await page.reload();
   assert.equal((await current()).id, firstId);
   assert.equal((await turn()).active, "B");
@@ -430,7 +435,7 @@ try {
   } };
   await importFile(JSON.stringify(oldBackup));
   await submit();
-  assert.equal(Object.hasOwn((await current()).fields, "table"), false);
+  assert.equal((await current()).fields.table, "18");
   assert.equal(await action("start-turn").count(), 0);
   assert.equal(await flow("draw", 1).isChecked(), true);
   assert.equal(await flow("rune", 1).isChecked(), false);
@@ -486,10 +491,10 @@ try {
   await phone.locator("#new").tap();
   const eventName = "符文戰場鑄魂淬鍊Regional Qualifier";
   assert.equal(await phone.locator('dialog [name="event"]').inputValue(), eventName);
-  for (const [key, value] of Object.entries({ round: "01", table: "4", a: "甲", b: "乙" })) {
+  for (const [key, value] of Object.entries({ "match-round": "01", "match-table": "4", a: "甲", b: "乙" })) {
     await phone.locator('dialog [name="' + key + '"]').fill(value);
   }
-  for (const [key, invalid, valid] of [["round", "1e2", "01"], ["table", "4.5", "4"]]) {
+  for (const [key, invalid, valid] of [["match-round", "1e2", "01"], ["match-table", "4.5", "4"]]) {
     const field = phone.locator('dialog [name="' + key + '"]');
     assert.equal(await field.getAttribute("inputmode"), "numeric");
     await field.fill(invalid);
@@ -527,7 +532,7 @@ try {
   await phoneUpper.locator('input[value="A"]').tap();
   await phone.reload();
   assert.equal(await phone.locator("#A-hand").inputValue(), "5");
-  assert.doesNotMatch(await phone.locator(".context").textContent(), /TABLE/);
+  assert.match(await phone.locator(".context").textContent(), /TABLE 4/);
   assert.equal(await phone.locator("#A-score").inputValue(), "0");
   assert.equal(await phone.locator("#B-score").inputValue(), "1");
   assert.equal(await phoneUpper.locator('input[value="B"]').isChecked(), true);
@@ -535,7 +540,7 @@ try {
   await mobile.close();
 
   assert.deepEqual(errors, []);
-  console.log("PASS Chromium: battlefield selection and confirmation, ephemeral table numbers, extra turns, per-player scoring, final point, legacy backup, mobile touch" +
+  console.log("PASS Chromium: battlefield selection and confirmation, table retention, form autocomplete settings, extra turns, per-player scoring, final point, legacy backup, mobile touch" +
     (installable ? ", PWA manifest and offline reload" : ""));
 } finally {
   await browser.close();
