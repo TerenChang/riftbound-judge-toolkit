@@ -19,6 +19,9 @@ const flow = (key, decision) => page.locator('#dialog[data-required] [name="' + 
 const field = key => page.locator('[data-battlefield="' + key + '"]');
 const fieldChoice = (key, control) => field(key).locator('input[value="' + control + '"]');
 const fieldConfirm = key => field(key).locator('[data-action="confirm-battlefield"]');
+const choiceBorder = (panel, control) => panel.locator('input[value="' + control + '"] + span')
+  .evaluate(span => getComputedStyle(span).borderTopColor);
+const neutralBorder = "rgb(53, 65, 75)";
 async function setField(key, control) {
   await fieldChoice(key, control).check();
   if (await fieldConfirm(key).isEnabled()) await fieldConfirm(key).click();
@@ -152,22 +155,27 @@ try {
   assert.equal(await page.locator("#B-rune").inputValue(), "3");
 
   assert.deepEqual(await field("upper").locator(".battlefield-choice span").allTextContents(), ["A 玩家", "開放", "B 玩家"]);
-  assert.equal(await field("upper").locator('input[value="A"] + span').evaluate(span => getComputedStyle(span).borderTopColor),
-    "rgb(141, 214, 255)");
-  assert.equal(await field("upper").locator('input[value="B"] + span').evaluate(span => getComputedStyle(span).borderTopColor),
-    "rgb(255, 194, 138)");
+  for (const key of ["upper", "lower"]) {
+    assert.equal(await choiceBorder(field(key), "A"), neutralBorder);
+    assert.equal(await choiceBorder(field(key), "B"), neutralBorder);
+  }
   assert.ok(await fieldConfirm("upper").isDisabled());
   const beforeBattlefieldDraft = await data();
   await fieldChoice("upper", "B").check();
+  assert.equal(await choiceBorder(field("upper"), "A"), neutralBorder);
+  assert.equal(await choiceBorder(field("upper"), "B"), "rgb(255, 194, 138)");
   assert.match(await field("upper").locator("[data-battlefield-status]").textContent(), /目前：開放.*待確認：B 玩家/);
   assert.deepEqual(await data(), beforeBattlefieldDraft);
   assert.equal(await page.locator("#B-score").inputValue(), "0");
-  await fieldChoice("lower", "B").check();
+  await fieldChoice("lower", "A").check();
+  assert.equal(await choiceBorder(field("lower"), "A"), "rgb(141, 214, 255)");
+  assert.equal(await choiceBorder(field("lower"), "B"), neutralBorder);
   await fieldConfirm("upper").click();
   assert.equal(await page.locator("#B-score").inputValue(), "1");
   assert.equal(await field("lower").getAttribute("data-control"), "open");
-  assert.equal(await fieldChoice("lower", "B").isChecked(), true);
+  assert.equal(await fieldChoice("lower", "A").isChecked(), true);
   await fieldChoice("lower", "open").check();
+  assert.equal(await choiceBorder(field("lower"), "A"), neutralBorder);
   assert.equal(await fieldConfirm("lower").isDisabled(), true);
   await setField("upper", "A");
   assert.equal(await page.locator("#A-score").inputValue(), "1");
@@ -525,6 +533,8 @@ try {
   await phone.locator('[data-side="A"][data-key="hand"][data-step="1"]').tap();
   const phoneUpper = phone.locator('[data-battlefield="upper"]');
   await phoneUpper.locator('input[value="B"]').tap();
+  assert.equal(await choiceBorder(phoneUpper, "A"), neutralBorder);
+  assert.equal(await choiceBorder(phoneUpper, "B"), "rgb(255, 194, 138)");
   assert.equal(await phoneUpper.getAttribute("data-control"), "open");
   assert.equal(await phone.locator("#B-score").inputValue(), "0");
   await phoneUpper.locator('[data-action="confirm-battlefield"]').tap();

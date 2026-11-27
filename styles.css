@@ -141,8 +141,8 @@ main { max-width: 1152px; margin: auto; padding: 1rem 1rem 2rem; }
   text-align: center;
 }
 .battlefield-choice input:checked + span { background: var(--selected); border-color: var(--muted); font-weight: 700; }
-.battlefield-choice input[value="A"] + span { border-color: var(--a); }
-.battlefield-choice input[value="B"] + span { border-color: var(--b); }
+.battlefield-choice input[value="A"]:checked + span { border-color: var(--a); }
+.battlefield-choice input[value="B"]:checked + span { border-color: var(--b); }
 .battlefield-choice input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
 .battlefield:disabled .battlefield-choice { opacity: .55; }
 .battlefield button { padding-inline: .4rem; }
