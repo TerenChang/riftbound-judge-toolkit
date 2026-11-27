@@ -17,6 +17,12 @@ const submit = () => page.locator("dialog [type=submit]").click();
 const action = key => page.locator('[data-action="' + key + '"]');
 const flow = (key, decision) => page.locator('#dialog[data-required] [name="' + key + '"][value="' + decision + '"]');
 const field = key => page.locator('[data-battlefield="' + key + '"]');
+const fieldChoice = (key, control) => field(key).locator('input[value="' + control + '"]');
+const fieldConfirm = key => field(key).locator('[data-action="confirm-battlefield"]');
+async function setField(key, control) {
+  await fieldChoice(key, control).check();
+  if (await fieldConfirm(key).isEnabled()) await fieldConfirm(key).click();
+}
 async function confirmFlow(draw = 3, rune = 3) {
   await flow("draw", draw).check();
   await flow("rune", rune).check();
@@ -50,7 +56,7 @@ async function importFile(text) {
 async function assertFits(width, height) {
   await page.setViewportSize({ width, height });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  const controls = page.locator(".stepper button");
+  const controls = page.locator(".stepper button, .battlefield-choice, .battlefield button");
   for (const button of await controls.all()) {
     const box = await button.boundingBox();
     assert.ok(box.width >= 44 && box.height >= 44);
@@ -98,7 +104,7 @@ try {
   const gate = page.locator("#dialog[data-required]");
   assert.equal(await gate.isVisible(), true);
   assert.equal(await page.locator("#A-score").isDisabled(), true);
-  assert.equal(await field("upper").isDisabled(), true);
+  assert.equal(await fieldChoice("upper", "A").isDisabled(), true);
   assert.ok(await action("advance").isDisabled());
   const optionalHeight = (await flow("draw", 3).locator("..").boundingBox()).height;
   const primaryHeight = (await flow("draw", 1).locator("..").boundingBox()).height;
@@ -131,16 +137,28 @@ try {
   await page.locator("h1").click();
   assert.equal(await page.locator("#B-rune").inputValue(), "3");
 
-  await field("upper").selectOption("B");
+  assert.deepEqual(await field("upper").locator(".battlefield-choice span").allTextContents(), ["開放", "A 玩家", "B 玩家"]);
+  assert.ok(await fieldConfirm("upper").isDisabled());
+  const beforeBattlefieldDraft = await data();
+  await fieldChoice("upper", "B").check();
+  assert.match(await field("upper").locator("[data-battlefield-status]").textContent(), /目前：開放.*待確認：B 玩家/);
+  assert.deepEqual(await data(), beforeBattlefieldDraft);
+  assert.equal(await page.locator("#B-score").inputValue(), "0");
+  await fieldChoice("lower", "B").check();
+  await fieldConfirm("upper").click();
   assert.equal(await page.locator("#B-score").inputValue(), "1");
-  await field("upper").selectOption("A");
+  assert.equal(await field("lower").getAttribute("data-control"), "open");
+  assert.equal(await fieldChoice("lower", "B").isChecked(), true);
+  await fieldChoice("lower", "open").check();
+  assert.equal(await fieldConfirm("lower").isDisabled(), true);
+  await setField("upper", "A");
   assert.equal(await page.locator("#A-score").inputValue(), "1");
-  await field("upper").selectOption("B");
+  await setField("upper", "B");
   assert.equal(await page.locator("#B-score").inputValue(), "1");
-  await field("lower").selectOption("A");
+  await setField("lower", "A");
   assert.equal(await page.locator("#A-score").inputValue(), "2");
-  await field("lower").selectOption("open");
-  await field("lower").selectOption("A");
+  await setField("lower", "open");
+  await setField("lower", "A");
   assert.equal(await page.locator("#A-score").inputValue(), "2");
   assert.deepEqual((await turn()).battlefields, {
     upper: { control: "B", scored: { A: "conquer", B: "conquer" } },
@@ -185,17 +203,17 @@ try {
   await confirmFlow();
   assert.equal((await turn()).players.B.score.value, 7);
   assert.equal((await turn()).battlefields.upper.scored.B, "hold");
-  await field("upper").selectOption("open");
-  await field("upper").selectOption("B");
+  await setField("upper", "open");
+  await setField("upper", "B");
   assert.equal((await turn()).players.B.score.value, 7);
-  await field("lower").selectOption("open");
-  await field("lower").selectOption("B");
+  await setField("lower", "open");
+  await setField("lower", "B");
   assert.equal((await turn()).players.B.score.value, 8);
   await action("undo").click();
   await submit();
-  assert.equal(await field("lower").inputValue(), "open");
+  assert.equal(await field("lower").getAttribute("data-control"), "open");
   assert.equal((await turn()).players.B.score.value, 7);
-  await field("lower").selectOption("B");
+  await setField("lower", "B");
   await page.reload();
   assert.equal(await gate.isVisible(), false);
   assert.equal((await turn()).players.B.score.value, 8);
@@ -243,7 +261,7 @@ try {
 
   await confirmFlow(3, 1);
   assert.equal(await page.locator("#A-rune").inputValue(), "2");
-  assert.equal(await field("upper").inputValue(), "open");
+  assert.equal(await field("upper").getAttribute("data-control"), "open");
   await action("advance").click();
   assert.equal((await turn()).active, "B");
   assert.equal(await gate.locator("[data-gate-skip]").isVisible(), true);
@@ -281,20 +299,20 @@ try {
   assert.equal(await page.locator("#B-rune").inputValue(), "12");
   assert.equal(await page.locator("#B-hand").inputValue(), "5");
   await page.locator("#B-score").fill("");
-  await field("upper").selectOption("B");
+  await setField("upper", "B");
   assert.equal((await turn()).players.B.score.value, null);
-  assert.equal(await field("upper").inputValue(), "open");
+  assert.equal(await field("upper").getAttribute("data-control"), "open");
   assert.match(await page.locator("#notice").innerText(), /先填寫 Player B 的分數/);
   await page.locator("#B-score").fill("7");
-  await field("upper").selectOption("B");
+  await setField("upper", "B");
   assert.equal((await turn()).players.B.score.value, 7);
   assert.equal((await turn()).players.B.hand.value, 6);
   assert.equal((await turn()).battlefields.upper.scored.B, "conquer-draw");
   assert.equal(await action("verify-win").isVisible(), false);
-  await field("upper").selectOption("open");
-  await field("upper").selectOption("B");
+  await setField("upper", "open");
+  await setField("upper", "B");
   assert.equal((await turn()).players.B.hand.value, 6);
-  await field("lower").selectOption("B");
+  await setField("lower", "B");
   assert.equal((await turn()).players.B.score.value, 8);
   assert.equal((await turn()).players.B.hand.value, 6);
   assert.equal(await action("verify-win").isVisible(), true);
@@ -475,13 +493,23 @@ try {
   for (const check of ["draw", "rune"]) await phone.locator('#dialog [name="' + check + '"][value="3"]').tap();
   await phone.locator("#dialog [type=submit]").tap();
   await phone.locator('[data-side="A"][data-key="hand"][data-step="1"]').tap();
+  const phoneUpper = phone.locator('[data-battlefield="upper"]');
+  await phoneUpper.locator('input[value="B"]').tap();
+  assert.equal(await phoneUpper.getAttribute("data-control"), "open");
+  assert.equal(await phone.locator("#B-score").inputValue(), "0");
+  await phoneUpper.locator('[data-action="confirm-battlefield"]').tap();
+  assert.equal(await phone.locator("#B-score").inputValue(), "1");
+  await phoneUpper.locator('input[value="A"]').tap();
   await phone.reload();
   assert.equal(await phone.locator("#A-hand").inputValue(), "5");
+  assert.equal(await phone.locator("#A-score").inputValue(), "0");
+  assert.equal(await phone.locator("#B-score").inputValue(), "1");
+  assert.equal(await phoneUpper.locator('input[value="B"]').isChecked(), true);
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await mobile.close();
 
   assert.deepEqual(errors, []);
-  console.log("PASS Chromium: extra turn and schedule, control transfers, per-player scoring, final point, extra games after draws, legacy backup, mobile touch" +
+  console.log("PASS Chromium: battlefield selection and confirmation, extra turn and schedule, per-player scoring, final point, extra games after draws, legacy backup, mobile touch" +
     (installable ? ", PWA manifest and offline reload" : ""));
 } finally {
   await browser.close();

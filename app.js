@@ -28,6 +28,8 @@ try {
 let historyOpen = false;
 let filter = "all";
 let lastTransition = -Infinity;
+let battlefieldDraftTurn;
+const battlefieldDrafts = new Map();
 const workspace = $("#workspace");
 const dialog = $("#dialog");
 const match = () => state.matches.find(item => item.id === state.selected);
@@ -303,17 +305,28 @@ function battlefieldResults(value, key) {
   }).join(" · ");
 }
 
+function battlefieldStatus(control, choice) {
+  const current = "目前：" + battlefieldControls[control];
+  return choice === control ? current : current + " · 待確認：" + battlefieldControls[choice];
+}
+
 function battlefieldPanel(value) {
   return `<section class="battlefields panel" aria-labelledby="battlefields-title">
     <h3 id="battlefields-title">戰場控制權</h3>
     ${Object.entries(battlefieldNames).map(([key, label]) => {
       const field = value.battlefields?.[key];
       const control = field?.control ?? "open";
-      return `<div class="battlefield" data-control="${control}">
-        <label>${label}<select name="battlefield-${key}" data-battlefield="${key}" ${value.flowConfirmed ? "" : "disabled"}>
-          ${options(controlOptions, control)}</select></label>
+      const choice = battlefieldDrafts.get(key) ?? control;
+      return `<fieldset class="battlefield" data-battlefield="${key}" data-control="${control}" ${value.flowConfirmed ? "" : "disabled"}>
+        <legend>${label}</legend>
+        <div class="battlefield-states">${controlOptions.map(([id, name]) => `<label class="battlefield-choice">
+          <input type="radio" name="battlefield-${key}" value="${id}" data-battlefield-choice="${key}" ${id === choice ? "checked" : ""}>
+          <span>${name}</span></label>`).join("")}</div>
+        <small data-battlefield-status role="status">${battlefieldStatus(control, choice)}</small>
+        <button type="button" data-action="confirm-battlefield" data-key="${key}" aria-label="確認${label}變更"
+          ${choice === control ? "disabled" : ""}>確認變更</button>
         <small>${battlefieldResults(value, key) || "本回合未計分"}</small>
-      </div>`;
+      </fieldset>`;
     }).join("")}
     <p id="pending-score" class="pending-score" role="status" ${value.pendingScore ? "" : "hidden"}>${pendingScoreText(value)}</p>
   </section>`;
@@ -329,6 +342,12 @@ function refreshVictory(record, value) {
 function render() {
   theme();
   const record = match();
+  const g = record?.games.at(-1);
+  const value = g?.current;
+  if (value !== battlefieldDraftTurn) {
+    battlefieldDraftTurn = value;
+    battlefieldDrafts.clear();
+  }
   $("#matches").innerHTML = options([["", "選擇對局"], ...state.matches.slice().reverse().map(item =>
     [item.id, `R${item.fields.round} · 桌 ${item.fields.table} · ${item.fields.a} vs ${item.fields.b}${item.closed ? "（已結束）" : ""}`]
   )], state.selected ?? "");
@@ -338,8 +357,6 @@ function render() {
       <button class="primary" type="button" data-action="create">建立第一場 Match</button></section>`;
     return;
   }
-  const g = activeGame();
-  const value = g.current;
   const openGame = !record.closed && !g.result;
   const preparing = openGame && openingPending(g);
   const running = openGame && !preparing;
@@ -567,27 +584,39 @@ workspace.addEventListener("change", event => {
     workspace.querySelector('[data-action="start-turn"]').disabled = !openingReady(g);
     save();
   }
-  if (control.matches("[data-battlefield]")) {
+  if (control.matches("[data-battlefield-choice]") && control.checked) {
     const { current } = activeGame();
-    const key = control.dataset.battlefield;
-    const recipient = control.value;
-    const result = changeBattlefield(match(), key, recipient);
-    if (!result) return;
-    if (result === "score-required") {
-      control.value = current.battlefields[key].control;
-      announce(`請先填寫 Player ${recipient} 的分數，再記錄征服。`);
-      return;
-    }
-    let message = "";
-    if (result === "conquer") message = `${battlefieldNames[key]}征服 · Player ${recipient} +1 分`;
-    if (result === "conquer-draw") {
-      const handUnknown = current.players[recipient].hand.value === null;
-      message = `Player ${recipient} 征服${battlefieldNames[key]}改抽 1 張，分數維持原值。${handUnknown ? "原手牌未知，請確認實際張數。" : ""}`;
-    }
-    update(message);
-    workspace.querySelector(`[data-battlefield="${key}"]`).focus({ preventScroll: true });
+    if (!current.flowConfirmed) return;
+    const key = control.dataset.battlefieldChoice;
+    const confirmed = current.battlefields[key].control;
+    const choice = control.value;
+    if (choice === confirmed) battlefieldDrafts.delete(key);
+    else battlefieldDrafts.set(key, choice);
+    const battlefield = control.closest("[data-battlefield]");
+    battlefield.querySelector("[data-battlefield-status]").textContent = battlefieldStatus(confirmed, choice);
+    battlefield.querySelector('[data-action="confirm-battlefield"]').disabled = choice === confirmed;
   }
 });
+
+function confirmBattlefield(record, current, key) {
+  const recipient = battlefieldDrafts.get(key);
+  if (!recipient) return;
+  const result = changeBattlefield(record, key, recipient);
+  if (!result) return;
+  if (result === "score-required") {
+    announce(`請先填寫 Player ${recipient} 的分數，再記錄征服。`);
+    return;
+  }
+  battlefieldDrafts.delete(key);
+  let message = `${battlefieldNames[key]}已更新為${battlefieldControls[recipient]}`;
+  if (result === "conquer") message = `${battlefieldNames[key]}征服 · Player ${recipient} +1 分`;
+  if (result === "conquer-draw") {
+    const handUnknown = current.players[recipient].hand.value === null;
+    message = `Player ${recipient} 征服${battlefieldNames[key]}改抽 1 張，分數維持原值。${handUnknown ? "原手牌未知，請確認實際張數。" : ""}`;
+  }
+  update(message);
+  workspace.querySelector(`[data-battlefield-choice="${key}"]:checked`).focus({ preventScroll: true });
+}
 
 function finishGame(g, fields) {
   if (!openingPending(g)) snapshot(g);
@@ -641,6 +670,7 @@ workspace.addEventListener("click", event => {
   if (!record) return;
   const g = activeGame();
   if (awaitingFlow(record, g)) return;
+  if (action === "confirm-battlefield") confirmBattlefield(record, g.current, key);
   if (action === "start-turn" && openingPending(g) && openingReady(g)) {
     checkpoint(record, "確認調度");
     confirmOpening(g);

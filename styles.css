@@ -3,6 +3,7 @@
   --bg: #101418;
   --surface: #171d23;
   --raised: #202830;
+  --selected: #3e454d;
   --line: #35414b;
   --text: #f0f4f6;
   --muted: #acbac5;
@@ -18,6 +19,7 @@
   --bg: #edf1f2;
   --surface: #fff;
   --raised: #f1f4f6;
+  --selected: #d9dfe4;
   --line: #aebbc4;
   --text: #1b252e;
   --muted: #455968;
@@ -115,6 +117,33 @@ main { max-width: 1152px; margin: auto; padding: 1rem 1rem 2rem; }
 .battlefield { display: grid; gap: .35rem; border: 1px solid var(--line); border-radius: 8px; padding: .55rem; }
 .battlefield[data-control="A"] { border-color: var(--a); }
 .battlefield[data-control="B"] { border-color: var(--b); }
+.battlefield-states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .2rem; }
+.battlefield-choice { position: relative; }
+.battlefield-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.battlefield-choice span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: .2rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: .82rem;
+  text-align: center;
+}
+.battlefield-choice input:checked + span { background: var(--selected); border-color: var(--muted); font-weight: 700; }
+.battlefield-choice input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+.battlefield:disabled .battlefield-choice { opacity: .55; }
+.battlefield button { padding-inline: .4rem; }
 .pending-score { color: var(--accent); font-size: .82rem; }
 .victory-notice:not([hidden]) {
   display: flex;
