@@ -307,8 +307,7 @@ function showFlowGate() {
         <span>${label}</span></label>`).join("")}</fieldset>`).join("")}</div>
     <div class="actions">${canSkipTurn(g) ? '<button type="button" data-gate-skip>跳過回合（插入額外回合）</button>' : ""}
       <button type="button" data-gate-call>＋ Judge Call</button>
-      ${record.undo ? '<button type="button" data-gate-undo>復原上一項操作</button>' : ""}
-      <button class="danger-action" type="button" data-gate-clear>清除所有紀錄</button></div>`, fields => {
+      ${record.undo ? '<button type="button" data-gate-undo>復原上一項操作</button>' : ""}</div>`, fields => {
     if (!confirmTurn(record, fields.active, { draw: Number(fields.draw), rune: Number(fields.rune) })) return false;
     update("已確認本回合流程");
   }, "確認並進入回合", true);
@@ -323,7 +322,6 @@ function showFlowGate() {
   };
   syncSubmit();
   form.querySelector("[data-gate-call]").onclick = () => logCall(record, g);
-  form.querySelector("[data-gate-clear]").onclick = confirmClearRecords;
   const undoButton = form.querySelector("[data-gate-undo]");
   if (undoButton) undoButton.onclick = () => confirmUndo(record);
   const skipButton = form.querySelector("[data-gate-skip]");

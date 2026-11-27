@@ -73,7 +73,7 @@ async function assertFits(width, height) {
 
 try {
   await page.goto(process.env.APP_URL || "http://127.0.0.1:8000");
-  assert.ok(await page.locator("#clear-records").isDisabled());
+  assert.ok(await page.locator("header #restore + #clear-records").isDisabled());
   await create('=表格測試,"選手甲"<img src=x>', "B");
   const firstId = (await current()).id;
   assert.match(await page.locator(".context").textContent(), /TABLE 12/);
@@ -121,6 +121,7 @@ try {
   assert.equal(await page.locator("#B-deck, #B-discard").count(), 0);
   const gate = page.locator("#dialog[data-required]");
   assert.equal(await gate.isVisible(), true);
+  assert.equal(await gate.getByRole("button", { name: "清除所有紀錄", exact: true }).count(), 0);
   assert.equal(await page.locator("#A-score").isDisabled(), true);
   assert.equal(await fieldChoice("upper", "A").isDisabled(), true);
   assert.ok(await action("advance").isDisabled());
@@ -593,12 +594,19 @@ try {
   await phone.locator("#theme").tap();
   await phone.evaluate(() => localStorage.setItem("unrelated-storage", "keep"));
   await phone.locator('[data-action="advance"]').tap();
-  await phone.locator("[data-gate-clear]").tap();
+  const phoneGate = phone.locator("dialog[data-required]");
+  await phoneGate.waitFor();
+  assert.equal(await phoneGate.getByRole("button", { name: "清除所有紀錄", exact: true }).count(), 0);
+  for (const check of ["draw", "rune"]) await phoneGate.locator('[name="' + check + '"][value="3"]').tap();
+  await phoneGate.locator('[type="submit"]').tap();
+  const phoneClear = phone.locator("header #restore + #clear-records");
+  assert.equal(await phone.getByRole("button", { name: "清除所有紀錄", exact: true }).count(), 1);
+  const beforePhoneClear = await phone.evaluate(() => localStorage.getItem("riftbound-judge-toolkit.v1"));
+  await phoneClear.tap();
   await phone.locator("dialog [type=submit]").tap();
   await phone.locator("dialog [data-cancel]").tap();
-  await phone.locator("dialog[data-required]").waitFor();
-  const beforePhoneClear = await phone.evaluate(() => localStorage.getItem("riftbound-judge-toolkit.v1"));
-  await phone.locator("[data-gate-clear]").tap();
+  assert.equal(await phone.evaluate(() => localStorage.getItem("riftbound-judge-toolkit.v1")), beforePhoneClear);
+  await phoneClear.tap();
   await phone.locator("dialog [type=submit]").tap();
   await phone.locator('dialog [name="acknowledged"]').tap();
   await phone.evaluate(() => {
