@@ -33,6 +33,7 @@ async function confirmFlow(draw = 3, rune = 3) {
   await page.locator("#dialog").waitFor({ state: "hidden" });
 }
 const mulligan = player => page.locator('[name="mulligan-' + player + '"]');
+const countStep = (input, step = 1) => input.locator("..").locator('[data-count-step="' + step + '"]');
 const data = () => page.evaluate(() => JSON.parse(localStorage.getItem("riftbound-judge-toolkit.v1")));
 const current = async () => {
   const state = await data();
@@ -64,7 +65,7 @@ async function importFile(text) {
 async function assertFits(width, height) {
   await page.setViewportSize({ width, height });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  const controls = page.locator(".stepper button, .battlefield-choice, .battlefield button");
+  const controls = page.locator(".stepper button, .battlefield-choice, .battlefield button").filter({ visible: true });
   for (const button of await controls.all()) {
     const box = await button.boundingBox();
     assert.ok(box.width >= 44 && box.height >= 44);
@@ -95,7 +96,20 @@ try {
   await assertFits(320, 700);
   await page.setViewportSize({ width: 1280, height: 850 });
   assert.equal(await page.locator("datalist, [name^=legend-], [name^=battlefield-]").count(), 0);
-  await mulligan("B").selectOption("2");
+  const bMulligan = mulligan("B");
+  assert.equal(await bMulligan.inputValue(), "");
+  assert.ok(await countStep(bMulligan, -1).isDisabled());
+  await countStep(bMulligan).click();
+  assert.equal(await bMulligan.inputValue(), "0");
+  assert.ok(await action("start-turn").isDisabled());
+  await countStep(bMulligan).press("Enter");
+  assert.equal(await bMulligan.inputValue(), "1");
+  await countStep(bMulligan).click();
+  assert.equal(await bMulligan.inputValue(), "2");
+  assert.ok(await countStep(bMulligan).isDisabled());
+  await countStep(bMulligan, -1).click();
+  assert.equal(await bMulligan.inputValue(), "1");
+  await countStep(bMulligan).click();
   // Simulate a pending game saved by the previous version.
   await page.evaluate(() => {
     const key = "riftbound-judge-toolkit.v1";
@@ -111,7 +125,7 @@ try {
   assert.match(await page.locator(".context").textContent(), /TABLE 14/);
   assert.equal((await current()).fields.table, "14");
   assert.ok(await action("start-turn").isDisabled());
-  await mulligan("A").selectOption("0");
+  await countStep(mulligan("A")).click();
   await action("start-turn").click();
   assert.deepEqual((await current()).games[0].opening.mulligans, { A: 0, B: 2 });
   assert.ok((await current()).games[0].opening.confirmedAt);
@@ -288,8 +302,9 @@ try {
   assert.equal((await turn()).players.A.rune.value, 0);
   assert.equal((await turn()).players.B.rune.value, 0);
   assert.equal((await turn()).players.B.hand.value, 4);
-  await mulligan("A").selectOption("1");
-  await mulligan("B").selectOption("0");
+  await countStep(mulligan("A")).click();
+  await countStep(mulligan("A")).click();
+  await countStep(mulligan("B")).click();
   await action("start-turn").click();
 
   await confirmFlow(3, 1);
@@ -554,10 +569,30 @@ try {
     assert.equal(await field.evaluate(input => input.validity.patternMismatch), true);
     await field.fill(valid);
   }
+  const phoneField = key => phone.locator('dialog [name="' + key + '"]');
+  const phoneGame = phoneField("game");
+  assert.equal(await phoneGame.inputValue(), "1");
+  assert.ok(await countStep(phoneGame, -1).isDisabled());
+  await countStep(phoneGame).tap();
+  assert.equal(await phoneGame.inputValue(), "2");
+  await countStep(phoneGame).tap();
+  assert.equal(await phoneGame.inputValue(), "3");
+  assert.ok(await countStep(phoneGame).isDisabled());
+  await countStep(phoneGame, -1).tap();
+  for (const key of ["winsA", "winsB"]) await countStep(phoneField(key)).tap();
+  await countStep(phoneField("winsB")).tap();
+  assert.equal(await phoneField("winsB").inputValue(), "2");
+  assert.ok(await countStep(phoneField("winsB")).isDisabled());
+  await countStep(phoneField("winsB"), -1).tap();
+  await phone.locator('dialog [type="submit"]').tap();
+  assert.match(await phone.locator("dialog .form-error").textContent(), /勝場總和/);
+  await countStep(phoneField("winsA"), -1).tap();
   await phone.locator('dialog [type="submit"]').tap();
   assert.equal(await phone.locator("#workspace h1").textContent(), eventName);
   assert.match(await phone.locator(".context").textContent(), /ROUND 01.*TABLE 4/);
-  for (const side of ["A", "B"]) await phone.locator('[name="mulligan-' + side + '"]').selectOption("0");
+  assert.match(await phone.locator(".turn-title").textContent(), /Game 2/);
+  assert.match(await phone.locator(".match-score strong").textContent(), /A 0 – 1 B/);
+  for (const side of ["A", "B"]) await countStep(phone.locator('[name="mulligan-' + side + '"]')).tap();
   await phone.evaluate(() => {
     document.addEventListener("focusin", event => {
       if (event.target.matches('dialog select[name="active"]')) document.body.dataset.activeSelectFocused = "true";
@@ -626,7 +661,7 @@ try {
   await mobile.close();
 
   assert.deepEqual(errors, []);
-  console.log("PASS Chromium: clear-all confirmation and persistence, battlefield confirmation, extra turns, scoring, backup, mobile touch" +
+  console.log("PASS Chromium: count steppers, clear-all confirmation and persistence, battlefield confirmation, extra turns, scoring, backup, mobile touch" +
     (installable ? ", PWA manifest and offline reload" : ""));
 } finally {
   await browser.close();

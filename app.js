@@ -165,8 +165,37 @@ const select = (label, name, pairs, value) =>
   `<label>${label}<select name="${name}">${options(pairs, value)}</select></label>`;
 const area = (label, name, value = "", attrs = "") =>
   `<label>${label}<textarea name="${name}" rows="2" ${attrs}>${esc(value)}</textarea></label>`;
-const countOptions = [0, 1, 2].map(value => [value, value]);
-const mulliganOptions = [["", "選擇張數"], ...mulliganCounts.map(value => [value, value + " 張"])];
+
+function countField(label, name, min, max, value) {
+  return `<div class="count-field" role="group" aria-labelledby="${name}-label">
+    <span id="${name}-label">${label}</span>
+    <div class="stepper">
+      <button type="button" data-count-step="-1" aria-label="${label} 減一" ${value === null || value <= min ? "disabled" : ""}>−</button>
+      <input name="${name}" value="${value ?? ""}" data-min="${min}" data-max="${max}"
+        aria-labelledby="${name}-label" placeholder="未選" readonly tabindex="-1">
+      <button type="button" data-count-step="1" aria-label="${label} 加一" ${value >= max ? "disabled" : ""}>＋</button>
+    </div>
+  </div>`;
+}
+
+function stepCount(event) {
+  const button = event.target.closest("[data-count-step]");
+  if (!button || button.disabled) return;
+  const row = button.parentElement;
+  const count = row.querySelector("input");
+  const min = Number(count.dataset.min);
+  const max = Number(count.dataset.max);
+  const next = count.value === "" ? min : Number(count.value) + Number(button.dataset.countStep);
+  count.value = String(next);
+  const [minus, plus] = row.querySelectorAll("button");
+  minus.disabled = next === min;
+  plus.disabled = next === max;
+  count.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+dialog.addEventListener("click", stepCount);
+workspace.addEventListener("click", stepCount);
+
 const openingReady = g => sides.every(side => mulliganCounts.includes(g.opening.mulligans[side]));
 const digitsOnly = 'required inputmode="numeric" pattern="[0-9]+" maxlength="40" autocomplete="off" title="請輸入 0 到 9 的數字"';
 
@@ -176,11 +205,11 @@ $("#new").onclick = () => modal("建立 Match", `
     ${input("賽事輪次 Round", "match-round", digitsOnly)}
     ${input("桌號 Table Number", "match-table", digitsOnly)}
     ${input("裁判名稱（選填）", "judge", 'maxlength="100"')}
-    ${select("目前盤次", "game", [1, 2, 3].map(n => [n, "Game " + n]), 1)}
+    ${countField("目前盤次 Game", "game", 1, 3, 1)}
     ${input("Player A", "a", 'required maxlength="100"')}
     ${input("Player B", "b", 'required maxlength="100"')}
-    ${select("Player A 盤數勝場", "winsA", countOptions, 0)}
-    ${select("Player B 盤數勝場", "winsB", countOptions, 0)}
+    ${countField("Player A 盤數勝場", "winsA", 0, 2, 0)}
+    ${countField("Player B 盤數勝場", "winsB", 0, 2, 0)}
     ${select("起始玩家", "starter", judgePlayers.slice(0, 2), "A")}
   </div><p class="form-error" role="alert"></p>`, ({ "match-round": round, "match-table": table, ...values }) => {
   const fields = { ...values, round, table };
@@ -275,11 +304,11 @@ function openingPanel(record, g) {
   const order = [g.starter, ...sides.filter(player => player !== g.starter)];
   return `<section class="opening-panel panel" aria-labelledby="opening-title">
     <h2 id="opening-title">開局・起手與調度</h2>
-    <p class="muted">雙方起手各 ${openingHand} 張。請確認各自調度的張數。</p>
+    <p class="muted">雙方起手各 ${openingHand} 張。調度第一次點「＋」選 0 張，再點增加 1 張。</p>
     <div class="form-grid">${order.map(player => `<fieldset class="opening-player">
       <legend>Player ${player} · ${player === g.starter ? "先手" : "後手"}</legend>
       <strong>${esc(names(record, player))}</strong>
-      ${select("調度張數", "mulligan-" + player, mulliganOptions, g.opening.mulligans[player] ?? "")}
+      ${countField("調度張數", "mulligan-" + player, mulliganCounts[0], mulliganCounts.at(-1), g.opening.mulligans[player] ?? null)}
     </fieldset>`).join("")}</div>
     <button type="button" class="primary" data-action="start-turn" ${openingReady(g) ? "" : "disabled"}>確認調度並開始 Turn 1</button>
   </section>`;
@@ -620,7 +649,7 @@ workspace.addEventListener("change", event => {
   if (control.name.startsWith("mulligan-")) {
     const g = activeGame();
     const side = control.name.slice("mulligan-".length);
-    g.opening.mulligans[side] = control.value === "" ? null : Number(control.value);
+    g.opening.mulligans[side] = Number(control.value);
     workspace.querySelector('[data-action="start-turn"]').disabled = !openingReady(g);
     save();
   }

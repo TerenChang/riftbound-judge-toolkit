@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = "riftbound-judge-toolkit:" + scope + ":";
-const cacheName = cachePrefix + "14";
+const cacheName = cachePrefix + "15";
 const indexUrl = new URL("index.html", scope).href;
 const shell = [
   "index.html",

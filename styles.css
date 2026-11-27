@@ -111,6 +111,9 @@ main { max-width: 1152px; margin: auto; padding: 1rem 1rem 2rem; }
 .metrics { display: grid; gap: .45rem; margin-top: .75rem; }
 .metric { display: grid; grid-template-columns: 1fr minmax(8rem, 1.5fr); align-items: center; gap: .45rem; }
 .metric small { grid-column: 2; margin-top: -.35rem; text-align: center; }
+.count-field { display: grid; gap: .35rem; align-content: start; color: var(--muted); font-size: .875rem; }
+.count-field .stepper { color: var(--text); }
+.count-field input::placeholder { font-size: .875rem; }
 .stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: .25rem; }
 .stepper button { padding: 0; font-size: 1.35rem; }
 .stepper input { text-align: center; font-weight: 750; font-size: 1.3rem; padding: .2rem; font-variant-numeric: tabular-nums; }
